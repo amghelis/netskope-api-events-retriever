@@ -12,6 +12,15 @@ git clone git@gitlab.com:rustaman/netskope-api-events-retriever.git
 git clone https://gitlab.com/rustaman/netskope-api-events-retriever.git
 ```
 
+Install the required modules:
+
+```bash
+pip install -r requirements.txt
+
+# On windows, truststore may be required if behind an ssl inspection proxy
+pip install -r requirements.txt --use-feature=truststore
+```
+
 Copy the `.env.example` file :
 
 ```bash
