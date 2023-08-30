@@ -1,0 +1,11 @@
+# vscode files
+.vscode
+
+# .env file
+.env
+
+# Certs file
+*.crt
+
+# events output dir
+events
