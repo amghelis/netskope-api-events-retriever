@@ -245,7 +245,7 @@ def write_events_to_json_file(dir_path: str, event_type: str, events: list):
         event_type (str): Events type, used to append them to the file name
         events (list): Events to save into file
     """
-    if len(events == 0):
+    if len(events) == 0:
         return
 
     # Retrieving the latest and
@@ -270,7 +270,15 @@ def main():
                         help=f"output dir, default is {DEFAULT_OUTPUT_DIR}", default=DEFAULT_OUTPUT_DIR)
 
     parsed_args = parser.parse_args()
-    time_range = parsed_args.timerange
+
+    parsed_time_range = parsed_args.timerange
+    time_range = None
+    for range in TimeRange:
+        if range.value[0] == parsed_time_range:
+            time_range = range
+
+    # time_range cannot be None at this point because of imposed choices in the parser
+
     output_dir = parsed_args.output_dir
 
     # Preparing the events destination folder
@@ -292,6 +300,8 @@ def main():
     write_events_to_json_file(output_dir, 'audit', audit_events)
     write_events_to_json_file(output_dir, 'infrastructure', infra_events)
     write_events_to_json_file(output_dir, 'network', network_events)
+
+    print(f"Events written to directory {output_dir}")
 
 
 if __name__ == '__main__':
