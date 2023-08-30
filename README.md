@@ -22,11 +22,11 @@ Complete the `.env` file, replace the template values with yours:
 
 ```bash
 TENANT_URI='https://<tenant-name>.goskope.com'
-NETSKOP_API_KEY='<api-key>'
+NETSKOPE_API_KEY='<api-key>'
 CAFILE=''
 ```
 
-Launch the program with `--help` argument:
+Launch the program with `--help` argument to see usage:
 
 ```bash
 python get_events.py --help
