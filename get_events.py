@@ -6,6 +6,7 @@ import os
 import sys
 import enum
 import json
+from time import time
 from requests import request, exceptions as request_exceptions
 from argparse import ArgumentParser
 from dotenv import load_dotenv
@@ -31,6 +32,8 @@ except:
 
 
 class TimeRange(enum.Enum):
+    TR_5M = ('5m', 300)
+    TR_30M = ('30m', 1800)
     TR_60M = ('60m', 3600)
     TR_24H = ('24h', 86400)
     TR_7D = ('7d', 604800)
@@ -108,6 +111,28 @@ class NetSkopeAPI:
                 str(error), sys.stderr)
             exit(1)
 
+    @staticmethod
+    def get_relative_time_query_params(timerange: TimeRange) -> int:
+        """Computes and returns the current timestamp and the current timestamp minus the provided timerange.
+           Timestamps are returned in seconds.
+
+        Args:
+            timerange (TimeRange): timerange we want to substract from the current time
+
+        Returns:
+            object: {
+                starttime: current timestamp minus the provided timerange
+                endtime: current timestamp
+            }
+        """
+        end_timestamp = int(time())
+        start_timestamp = end_timestamp - timerange.value[1]
+
+        return {
+            "starttime": start_timestamp,
+            "endtime": end_timestamp
+        }
+
     def get_app_events(self, timerange: TimeRange) -> list:
         """Retrieve application type events from the NetSkope API
 
@@ -118,10 +143,9 @@ class NetSkopeAPI:
             list: events
         """
 
-        params = {
-            "type": "application",
-            "timeperiod": timerange.value[1]
-        }
+        params = NetSkopeAPI.get_relative_time_query_params(timerange)
+
+        params["type"] = "application"
 
         results = NetSkopeAPI._query(
             self.tenant_url, NetSkopeAPIEndpoints.EVENTS.value, params, self.api_key)
@@ -138,10 +162,9 @@ class NetSkopeAPI:
             list: events
         """
 
-        params = {
-            "type": "page",
-            "timeperiod": timerange.value[1]
-        }
+        params = NetSkopeAPI.get_relative_time_query_params(timerange)
+
+        params["type"] = "page"
 
         results = NetSkopeAPI._query(
             self.tenant_url, NetSkopeAPIEndpoints.EVENTS.value, params, self.api_key)
@@ -158,10 +181,9 @@ class NetSkopeAPI:
             list: events
         """
 
-        params = {
-            "type": "audit",
-            "timeperiod": timerange.value[1]
-        }
+        params = NetSkopeAPI.get_relative_time_query_params(timerange)
+
+        params["type"] = "audit"
 
         results = NetSkopeAPI._query(
             self.tenant_url, NetSkopeAPIEndpoints.EVENTS.value, params, self.api_key)
@@ -178,10 +200,9 @@ class NetSkopeAPI:
             list: events
         """
 
-        params = {
-            "type": "infrastructure",
-            "timeperiod": timerange.value[1]
-        }
+        params = NetSkopeAPI.get_relative_time_query_params(timerange)
+
+        params["type"] = "infrastructure"
 
         results = NetSkopeAPI._query(
             self.tenant_url, NetSkopeAPIEndpoints.EVENTS.value, params, self.api_key)
@@ -198,10 +219,9 @@ class NetSkopeAPI:
             list: events
         """
 
-        params = {
-            "type": "network",
-            "timeperiod": timerange.value[1]
-        }
+        params = NetSkopeAPI.get_relative_time_query_params(timerange)
+
+        params["type"] = "network"
 
         results = NetSkopeAPI._query(
             self.tenant_url, NetSkopeAPIEndpoints.EVENTS.value, params, self.api_key)
@@ -278,7 +298,6 @@ def main():
             time_range = range
 
     # time_range cannot be None at this point because of imposed choices in the parser
-
     output_dir = parsed_args.output_dir
 
     # Preparing the events destination folder
