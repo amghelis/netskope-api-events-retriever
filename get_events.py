@@ -6,27 +6,11 @@ import os
 import sys
 import enum
 import json
+import gzip
 from time import time
 from requests import request, exceptions as request_exceptions
 from argparse import ArgumentParser
 from dotenv import load_dotenv
-
-# Loading .env file
-load_dotenv()
-try:
-    # Will raise if TENANT_URI cannot be loaded
-    TENANT_API_URL: str = os.getenv("TENANT_URI") + "/api/v1"
-    API_KEY: str = os.getenv("NETSKOPE_API_KEY")
-    # Raising if API_KEY cannot be loaded
-    if (API_KEY is None):
-        raise ValueError()
-    # This one is optionnal
-    CAFILE: str = os.getenv("CAFILE")
-    if (CAFILE is None):
-        print("Info: No CA file were loaded. If you are reaching the NetSkope API behind a proxy that performs SSL traffic inspection, please make sure to provide a CA File in the .env file")
-except:
-    print("Cannot load environment variables, please check that you have a valid \".env\" file (example in \".env.example\" file)")
-    exit(1)
 
 # Enum to represent time ranges
 
@@ -229,6 +213,82 @@ class NetSkopeAPI:
         return results
 
 
+class CortexHTTPCollector:
+    def __init__(self, collector_url: str, authorization_token: str) -> None:
+        self.collector_url = collector_url + "/logs/v1/event"
+        self.authorization_token = authorization_token
+
+    def send_json_data(self, data: list) -> None:
+        """Send the provided JSON serializable data to the provided HTTP Collector URL
+
+        Args:
+            url (str): URL of the HTTP Collector
+            authorization (str): Authorization Token
+            data (list): List of python dictionnaries, the data to send
+        """
+
+        headers = {
+            "Authorization": self.authorization_token,
+            "Content-Type": "application/json"
+        }
+
+        # Generating the body as json line separated entries
+        body = ""
+        for entry in data:
+            try:
+                body += f"{json.dumps(entry)}\n"
+            except TypeError as e:
+                print(
+                    f"Not able to serialize entry {str(entry)}, proceeding..", file=sys.stderr)
+
+        # Compressing the body to be accepted by the API
+        headers['Content-Type'] = "gzip"
+        compressed_body = gzip.compress(body.encode('utf-8'))
+
+        # Sending the events
+        try:
+            response = request(method="POST", url=self.collector_url,
+                               headers=headers, data=compressed_body)
+
+            if not response.ok:
+                raise ValueError(
+                    f"Error while sending events to the HTTP Collector : {response.status_code} - {response.text}")
+
+        except Exception as error:
+            print(str(error), file=sys.stderr)
+            exit(1)
+
+
+# Loading .env file
+load_dotenv()
+try:
+    # Will raise if TENANT_URI cannot be loaded
+    NETSKOPE_TENANT_API_URL: str = os.getenv("NETSKOPE_TENANT_URI") + "/api/v1"
+    API_KEY: str = os.getenv("NETSKOPE_API_KEY")
+    # Raising if API_KEY cannot be loaded
+    if (API_KEY is None):
+        raise ValueError()
+    # This one is optionnal
+    CAFILE: str = os.getenv("CAFILE")
+    if (CAFILE is None):
+        print("Info: No CA file were loaded. If you are reaching the NetSkope API behind a proxy that performs SSL traffic inspection, please make sure to provide a CA File in the .env file")
+
+    # Cortex XDR HTTP Collector config load
+    CORTEX_XDR_TENANT_API_URL: str = os.getenv("CORTEX_XDR_TENANT_API_URL")
+    if (CORTEX_XDR_TENANT_API_URL is None):
+        print("Info: No Cortex XDR HTTP Collector URL provided, if you intend to forward events directly to the Cortex XDR HTTP Collector, please make sure to provide a Cortex XDR HTTP Collector URL in the .env file")
+
+    CORTEX_XDR_TENANT_API_TOKEN: str = os.getenv("CORTEX_XDR_TENANT_API_TOKEN")
+    if (CORTEX_XDR_TENANT_API_TOKEN is None and CORTEX_XDR_TENANT_API_URL is not None):
+        raise ValueError(
+            "Error: Cortex XDR HTTP Collector URL provided but not API Token provided, please make sure to provide a Cortex XDR HTTP Collector Token in the .env file")
+
+
+except Exception as error:
+    print(
+        f"Cannot load environment variables, please check that you have a valid \".env\" file (example in \".env.example\" file)\n{error}")
+    exit(1)
+
 # Extracting the time ranges string id for the arguments choices
 TIMERANGE_CHOICES = [timerange.value[0] for timerange in TimeRange]
 
@@ -289,7 +349,15 @@ def main():
     parser.add_argument('-od', '--output-dir', type=str,
                         help=f"output dir, default is {DEFAULT_OUTPUT_DIR}", default=DEFAULT_OUTPUT_DIR)
 
+    parser.add_argument('-fw', '--forward', action='store_true',
+                        help=f"Forward events directly to the configured HTTP collector instead of saving them to .json files")
+
     parsed_args = parser.parse_args()
+
+    # No need to check for API KEY, check is already done earlier in the program
+    if parsed_args.forward and CORTEX_XDR_TENANT_API_URL is None:
+        print("Error: forward argument set to send events to the Cortex HTTP Collector but no URL provided, please check your .env file", file=sys.stderr)
+        exit(1)
 
     parsed_time_range = parsed_args.timerange
     time_range = None
@@ -304,7 +372,7 @@ def main():
     create_dir_if_not_exists(output_dir)
 
     # Initializing API Instance
-    netskope_api = NetSkopeAPI(TENANT_API_URL, API_KEY)
+    netskope_api = NetSkopeAPI(NETSKOPE_TENANT_API_URL, API_KEY)
 
     # Retrieving events
     app_events = netskope_api.get_app_events(time_range)
@@ -313,14 +381,27 @@ def main():
     infra_events = netskope_api.get_infra_events(time_range)
     network_events = netskope_api.get_network_events(time_range)
 
-    # Writing all events to json files
-    write_events_to_json_file(output_dir, 'application', app_events)
-    write_events_to_json_file(output_dir, 'page', page_events)
-    write_events_to_json_file(output_dir, 'audit', audit_events)
-    write_events_to_json_file(output_dir, 'infrastructure', infra_events)
-    write_events_to_json_file(output_dir, 'network', network_events)
+    if parsed_args.forward:
+        cortex_http_collector = CortexHTTPCollector(
+            collector_url=CORTEX_XDR_TENANT_API_URL, authorization_token=CORTEX_XDR_TENANT_API_TOKEN)
+        cortex_http_collector.send_json_data(app_events)
+        cortex_http_collector.send_json_data(page_events)
+        cortex_http_collector.send_json_data(audit_events)
+        cortex_http_collector.send_json_data(infra_events)
+        cortex_http_collector.send_json_data(network_events)
 
-    print(f"Events written to directory {output_dir}")
+        print("Events sent to the Cortex HTTP Collector")
+
+    else:
+
+        # Writing all events to json files
+        write_events_to_json_file(output_dir, 'application', app_events)
+        write_events_to_json_file(output_dir, 'page', page_events)
+        write_events_to_json_file(output_dir, 'audit', audit_events)
+        write_events_to_json_file(output_dir, 'infrastructure', infra_events)
+        write_events_to_json_file(output_dir, 'network', network_events)
+
+        print(f"Events written to directory {output_dir}")
 
 
 if __name__ == '__main__':

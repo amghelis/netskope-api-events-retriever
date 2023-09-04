@@ -1,6 +1,11 @@
 # NetSkope API events retriever
 
-This script allows you to retrieve events from the NetSkope Platform API
+This script allows you to retrieve events from the NetSkope Platform API.
+
+The retrieved events can be :
+
+- Saved to .json files (default behavior)
+- Send to a Cortex HTTP event collector (using `-fw` argument)
 
 ## How to use
 
@@ -30,8 +35,11 @@ cp .env.example .env
 Complete the `.env` file, replace the template values with yours:
 
 ```bash
-TENANT_URI='https://<tenant-name>.goskope.com'
+NETSKOPE_TENANT_URI='https://<tenant-name>.goskope.com'
 NETSKOPE_API_KEY='<api-key>'
+# Optional variables, only if you need the associated feature
+CORTEX_XDR_TENANT_API_URL='https://api-<tenant-external-url>'
+CORTEX_XDR_TENANT_API_TOKEN='<api-key>'
 CAFILE=''
 ```
 
