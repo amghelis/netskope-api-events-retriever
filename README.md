@@ -12,9 +12,9 @@ The retrieved events can be :
 Clone the repo :
 
 ```bash
-git clone git@gitlab.com:rustaman/netskope-api-events-retriever.git
+git clone git@github.com:amghelis/netskope-api-events-retriever.git
 # or
-git clone https://gitlab.com/rustaman/netskope-api-events-retriever.git
+git clone https://github.com/amghelis/netskope-api-events-retriever.git
 ```
 
 Install the required modules:
